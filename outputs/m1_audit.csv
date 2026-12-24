@@ -1,0 +1,8 @@
+issue,affected_rows
+Raw rows,340249
+Test orders removed,917
+Exact duplicates removed,1127
+Repeated order ID rows,2558
+Unknown city rows,0
+Invalid timestamps,0
+Refund rows preserved,10086
