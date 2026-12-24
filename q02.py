@@ -1,3 +1,4 @@
+
 import pandas as pd
 
 CITY_MAP = {
@@ -8,17 +9,68 @@ CITY_MAP = {
 }
 
 df = pd.read_csv("data/orders.csv")
-df = df[~df["is_test"].astype(bool)].drop_duplicates(subset=["order_id"], keep="first").copy()
 
-is_z = df["created_at"].astype(str).str.strip().str.endswith("Z")
-ts = pd.Series(pd.NaT, index=df.index, dtype="datetime64[ns]")
-ts.loc[is_z] = pd.to_datetime(df.loc[is_z, "created_at"], utc=True).dt.tz_convert("Asia/Kolkata").dt.tz_localize(None)
-ts.loc[~is_z] = pd.to_datetime(df.loc[~is_z, "created_at"])
+# Remove test orders and exact duplicate rows
+is_test = df["is_test"].astype(str).str.strip().str.lower().isin(
+    ["true", "1", "yes", "y"]
+)
+clean = df.loc[~is_test].drop_duplicates().copy()
 
-df["ts_ist"] = ts
-df["city_clean"] = df["city"].astype(str).str.strip().str.lower().map(CITY_MAP)
+# Convert timestamps to IST
+ts = pd.Series(pd.NaT, index=clean.index, dtype="datetime64[ns]")
+app = clean["source_system"].eq("app")
+legacy = clean["source_system"].eq("legacy_pos")
 
-launch = df[df["ts_ist"] >= pd.Timestamp("2026-09-28 00:00:00")].copy()
-ranked = launch.groupby("city_clean")["gmv"].sum().sort_values(ascending=False)
+ts.loc[app] = pd.to_datetime(
+    clean.loc[app, "created_at"], errors="coerce"
+)
+ts.loc[legacy] = (
+    pd.to_datetime(clean.loc[legacy, "created_at"], utc=True, errors="coerce")
+    .dt.tz_convert("Asia/Kolkata")
+    .dt.tz_localize(None)
+)
 
-print(ranked.round(2))
+clean["ts_ist"] = ts
+clean["gmv"] = pd.to_numeric(clean["gmv"], errors="coerce")
+
+# Match refunds to original orders
+refunds = clean[
+    clean["status"].eq("REFUNDED") | clean["gmv"].lt(0)
+].copy()
+
+refunds["original_id"] = refunds["order_id"].str.replace(
+    r"-R$", "", regex=True
+)
+refund_map = refunds.groupby("original_id")["gmv"].sum()
+
+# Keep unique delivered orders since launch
+launch = pd.Timestamp("2026-09-28")
+
+delivered = clean[
+    clean["status"].eq("DELIVERED")
+    & clean["ts_ist"].notna()
+    & (clean["ts_ist"] >= launch)
+].drop_duplicates("order_id").copy()
+
+delivered["refund_gmv"] = (
+    delivered["order_id"].map(refund_map).fillna(0)
+)
+
+delivered["city_clean"] = (
+    delivered["city"].astype(str).str.strip().str.lower().map(CITY_MAP)
+)
+
+delivered["net_gmv"] = (
+    delivered["gmv"] + delivered["refund_gmv"]
+)
+
+result = (
+    delivered.groupby("city_clean")["net_gmv"]
+    .sum()
+    .sort_values(ascending=False)
+)
+
+result.to_csv("outputs/q02_net_gmv_by_city.csv")
+
+print("Q2: Net GMV by city since launch")
+print(result.round(2))

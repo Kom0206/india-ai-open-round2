@@ -11,4 +11,4 @@ by_source = df.groupby("source_system")["created_at"].apply(
 
 print(f"Raw rows: {raw_rows}")
 print(f"UTC rows (Z suffix): {utc_rows} ({utc_rows / raw_rows * 100:.2f}%)")
-print(by_source.to_string())
+print(by_source.to_string()) 

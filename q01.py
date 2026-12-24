@@ -1,18 +1,31 @@
+
 import pandas as pd
 
 df = pd.read_csv("data/orders.csv")
+
 raw_rows = len(df)
 
-non_test = df[~df["is_test"].astype(bool)].copy()
-test_removed = raw_rows - len(non_test)
+# Remove test orders safely
+is_test = df["is_test"].astype(str).str.strip().str.lower().isin(
+    ["true", "1", "yes", "y"]
+)
 
-cleaned = non_test.drop_duplicates(subset=["order_id"], keep="first")
-dup_order_ids_removed = len(non_test) - len(cleaned)
+clean = df.loc[~is_test].copy()
+test_removed = int(is_test.sum())
 
-delivered_orders = int((cleaned["status"] == "DELIVERED").sum())
+# Remove exact duplicate rows only
+exact_duplicates = int(clean.duplicated().sum())
+clean = clean.drop_duplicates().copy()
 
-print(f"Raw rows: {raw_rows}")
-print(f"Test rows removed: {test_removed}")
-print(f"Duplicate order_id rows removed (non-test): {dup_order_ids_removed}")
-print(f"Unique non-test rows: {len(cleaned)}")
-print(f"Delivered orders (all 16 weeks): {delivered_orders}")
+# Count repeated order IDs separately
+repeated_ids = int(clean["order_id"].duplicated().sum())
+
+delivered = int(clean["status"].eq("DELIVERED").sum())
+
+print("Q1: Data cleaning summary")
+print("Raw rows:", raw_rows)
+print("Test orders removed:", test_removed)
+print("Exact duplicate rows removed:", exact_duplicates)
+print("Repeated order ID rows retained for review:", repeated_ids)
+print("Cleaned rows:", len(clean))
+print("Delivered orders (all 16 weeks):", delivered)

@@ -1,17 +1,29 @@
+
 import pandas as pd
 
 df = pd.read_csv("data/orders.csv")
+
 raw_rows = len(df)
 
-non_test = df[~df["is_test"].astype(bool)].copy()
-test_rows = raw_rows - len(non_test)
+# Identify and exclude test orders
+is_test = df["is_test"].astype(str).str.strip().str.lower().isin(
+    ["true", "1", "yes", "y"]
+)
+clean = df.loc[~is_test].copy()
 
-dup_order_ids_removed = int(non_test["order_id"].duplicated(keep="first").sum())
-exact_dups_removed = int(non_test.duplicated(keep="first").sum())
-cleaned = non_test.drop_duplicates(subset=["order_id"], keep="first")
+# Count exact duplicate records
+exact_duplicates = int(clean.duplicated().sum())
 
-print(f"Raw rows: {raw_rows}")
-print(f"Test rows excluded: {test_rows}")
-print(f"Duplicate order_id rows removed (after test removal): {dup_order_ids_removed}")
-print(f"Exact full-row duplicates (after test removal): {exact_dups_removed}")
-print(f"Unique non-test rows remaining: {len(cleaned)}")
+# Remove exact duplicates only
+clean = clean.drop_duplicates().copy()
+
+# Identify repeated order IDs separately
+repeated_ids = int(clean["order_id"].duplicated().sum())
+
+print("Q10: Duplicate audit")
+print("Raw rows:", raw_rows)
+print("Test rows excluded:", int(is_test.sum()))
+print("Exact duplicate rows:", exact_duplicates)
+print("Repeated order ID rows retained for review:", repeated_ids)
+print("Rows after exact duplicate removal:", len(clean))
+print("Unique order IDs:", clean["order_id"].nunique())
